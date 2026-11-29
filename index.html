@@ -41,7 +41,6 @@
   </div>
 
   <script>
-    // AIとの会話履歴を保存する配列
     let messages = [];
 
     function addBubble(text, isUser) {
@@ -69,7 +68,6 @@
 
       if (!text) return;
 
-      // 画面にユーザーの吹き出しを追加し、履歴に保存
       addBubble(text, true);
       messages.push({ role: "user", parts: [{ text: text }] });
       promptInput.value = "";
@@ -83,16 +81,23 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ messages })
         });
-        const data = await res.json();
+        
+        // 生のテキストとして一旦受け取る（詳細エラー表示用）
+        const rawText = await res.text();
+        
+        if (!res.ok) {
+          throw new Error(`通信エラー (ステータス ${res.status}): ${rawText || "中身が空です"}`);
+        }
+
+        const data = JSON.parse(rawText);
         if (data.error) throw new Error(data.error);
 
-        // AIの返答（最新コード）を履歴に保存し、ゲーム画面を更新
         messages.push({ role: "model", parts: [{ text: data.code }] });
         frame.srcdoc = data.code;
         loadingBubble.textContent = "反映しました！右の画面をクリックして遊べます。続けて修正指示も出せます。";
       } catch (err) {
-        loadingBubble.textContent = "エラー: " + err.message;
-        messages.pop(); // エラー時は最後のユーザー発言を履歴から戻す
+        loadingBubble.textContent = "詳細エラー: " + err.message;
+        messages.pop();
       } finally {
         btn.disabled = false;
       }
@@ -100,4 +105,3 @@
   </script>
 </body>
 </html>
-
