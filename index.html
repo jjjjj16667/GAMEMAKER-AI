@@ -1,1 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GAMEMAKER-AI (Chat)</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; display: flex; height: 100vh; background: #1e1e1e; color: white; }
+    #sidebar { width: 360px; background: #252526; display: flex; flex-direction: column; border-right: 1px solid #333; }
+    #header { padding: 15px 20px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center; }
+    #header h2 { margin: 0; font-size: 18px; }
+    #resetBtn { padding: 6px 10px; background: #444; font-size: 12px; }
+    #chatHistory { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.4; max-width: 85%; word-wrap: break-word; }
+    .user-msg { background: #007acc; align-self: flex-end; }
+    .ai-msg { background: #333; align-self: flex-start; color: #4ec9b0; }
+    #inputArea { padding: 15px; border-top: 1px solid #333; display: flex; flex-direction: column; gap: 10px; }
+    textarea { width: 100%; height: 80px; background: #333; color: white; border: 1px solid #555; border-radius: 6px; padding: 10px; box-sizing: border-box; resize: none; }
+    button { padding: 10px; background: #007acc; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
+    button:disabled { background: #555; cursor: not-allowed; }
+    #preview { flex: 1; background: #000; display: flex; align-items: center; justify-content: center; }
+    iframe { width: 100%; height: 100%; border: none; background: white; }
+  </style>
+</head>
+<body>
+  <div id="sidebar">
+    <div id="header">
+      <h2>🎮 GAMEMAKER-AI</h2>
+      <button id="resetBtn" onclick="resetChat()">新規作成</button>
+    </div>
+    <div id="chatHistory">
+      <div class="msg ai-msg">作りたいゲームを教えてください！作ったあとに「もっと速くして」などの追加指示もできます。</div>
+    </div>
+    <div id="inputArea">
+      <textarea id="prompt" placeholder="例：ブロック崩しを作って / ボールを2個に増やして"></textarea>
+      <button id="generateBtn" onclick="sendMessage()">送信する</button>
+    </div>
+  </div>
+  <div id="preview">
+    <iframe id="gameFrame"></iframe>
+  </div>
+
+  <script>
+    // AIとの会話履歴を保存する配列
+    let messages = [];
+
+    function addBubble(text, isUser) {
+      const historyDiv = document.getElementById('chatHistory');
+      const div = document.createElement('div');
+      div.className = 'msg ' + (isUser ? 'user-msg' : 'ai-msg');
+      div.textContent = text;
+      historyDiv.appendChild(div);
+      historyDiv.scrollTop = historyDiv.scrollHeight;
+      return div;
+    }
+
+    function resetChat() {
+      messages = [];
+      document.getElementById('gameFrame').srcdoc = "";
+      document.getElementById('chatHistory').innerHTML = 
+        '<div class="msg ai-msg">リセットしました！新しいゲームの指示をどうぞ。</div>';
+    }
+
+    async function sendMessage() {
+      const promptInput = document.getElementById('prompt');
+      const text = promptInput.value.trim();
+      const btn = document.getElementById('generateBtn');
+      const frame = document.getElementById('gameFrame');
+
+      if (!text) return;
+
+      // 画面にユーザーの吹き出しを追加し、履歴に保存
+      addBubble(text, true);
+      messages.push({ role: "user", parts: [{ text: text }] });
+      promptInput.value = "";
+      btn.disabled = true;
+
+      const loadingBubble = addBubble("AIがコードを作成・修正中...（10〜20秒）", false);
+
+      try {
+        const res = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages })
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+
+        // AIの返答（最新コード）を履歴に保存し、ゲーム画面を更新
+        messages.push({ role: "model", parts: [{ text: data.code }] });
+        frame.srcdoc = data.code;
+        loadingBubble.textContent = "反映しました！右の画面をクリックして遊べます。続けて修正指示も出せます。";
+      } catch (err) {
+        loadingBubble.textContent = "エラー: " + err.message;
+        messages.pop(); // エラー時は最後のユーザー発言を履歴から戻す
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
 
